@@ -1,5 +1,192 @@
 {
-  "initialized": false,
-  "products": {},
+  "heartbeat": "2026-12-24",
+  "initialized": true,
+  "products": {
+    "057796c2bb52e8d688171c0beace2613a6b48d22329b8e490cde57c307813982": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "05fdfe91944064b8fa74431e570a833a0bcaedf09fa25a4094461a3f89b48316": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "09f204115aba115fbbfda540bc68d9141ee85360890de3c2edad58b26836b80c": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "171ae80ceaf878391d92a7f4fd9e0876dc2a34decf182e5eabe3d41e2465fc72": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "1b075aeca8561d4cbd80c76f4377b739369c2f6565e23ea24b0e002d25d9a631": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "1c1f9a91389335100bed2d14da0bd3df801f6297f45868f4c0cf1180c077d116": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "2bd882b37025365f5b90dcf64d6414e87d84fbe3ac3000a387458f28193519ee": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "4443c0188765e98eb6e9645a951cd68dd9ba5933e984edfc0ddb8db1a12c6f7d": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "4714cca09cff5bf613094720a768f4d9f3645e28e5b5ff663c2f6758dd0cc8b2": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "49da19240a2694fc41de5dd199f6d6efeb42612deeb9ef6b7e50fbcb95d7f37d": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "4b18a5c4caff227804d44fbfe46c4a0cbc9be31548f1618f329a9249dd5291e4": {
+      "available": false,
+      "ever_available": false,
+      "present": true
+    },
+    "4f752720d0bb6a9f89dcd67a1f353a65424684fa748da901fbaa97cea881dc05": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "5aced71b3a6e56049b1fd86f66dd30185ba2b53fd393f7910541a0c01e51adab": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "5b0b6cc30422b37377eebb0ee48bffd04605690a9a49d58000d67234b6eea657": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "70a80a1b520e1a02be0913bea69003dd83af91a030a8a45a6b561129f58a5d6b": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "7678ba759ff53ba2c20c6e7c9855f978718efdbe0345cb03c533f990f2caadf6": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "7a04eb086248b38d21cefdefcf53002ecdc2fa5b4588a510181e777deee00c28": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "7abf9f3abf7f1390693f2ffaddd2c7877cc884d3e7024a2e89c7fd3d2ebeb522": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "80720b78d0f219ba9a0934510fed15ef0bf270ed9e2941b3e357e744ab194646": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "80dadd0562d6efa475c70296ad6bb96aa9509052e508c53135e5e9d6aea21f29": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "8764042c77eb5c5e53420ba9dc756dfe566cedc89cf6068c389752d52410731e": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "8aa37a905be7489e9473b2b009c1b43f20c8b352043846362098f768274b8003": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "aafeef51e5b313707cf3ca79d950e3fe8acd57c491ba2157ce9d571091025c8b": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "ae0532aa77372d384feb1a367afc8e1baf12e2a9bcecca619ce14738adfd74a8": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "b9f0c44d15f5852668e9486f711c9f0905f36101293991bc5a4440657b51b7a1": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "ba2feb39579dd7fee97b9bd3f32257903116f74ada1af43dd94b81dc43329312": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "bfa0bbfb83f9ad22d5e20e143dadb915859df929352af2aa33aea54f2960bfe0": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "c7f26d58eb919e4b06501e42441990c50e2b378edec9159f9e225b9e847f389e": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "ca90ba063f7ca826b39db56aaa68c81b96f48c47eafe2cf1a8fa09053d823082": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "d3953b089d286a960276cd65e737a7db99afb90dd4e3b5e20e9ccdefc31aab95": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "d84d5729273cf0a83effacdb600f3979b85993eed1a8acdefeea27adfdc55c66": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "db63dd3fe518ffc8abe539a56be7a8aacddd7d08c997db2ea99d0efc8ea28f6b": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "de6d5b1adb2fcc9add1ffaf30645b33f5fa8fe4ac6d12bc8aaa36ed8763682fa": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "e363d57f00f70159e25280fd271ca801024353902d6ff2be5cf4dbd0488753ab": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "f733f797d875f3ed922c8d9ebc325ecbe2c5427aad7b08e3d6ec4bbf033c232a": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "fb9fc6d1e97b1dedb1941bc8aebf20a258b777f64fc11d1a4c7b7c1cb73bd135": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    },
+    "feb0200dcb09f559b84fd2252c18b8a619eecc9d8e1985a585b9e88af89c3edf": {
+      "available": true,
+      "ever_available": true,
+      "present": true
+    }
+  },
   "version": 1
 }
