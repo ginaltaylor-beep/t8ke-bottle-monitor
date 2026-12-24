@@ -1,0 +1,55 @@
+name: T8KE Bottle Monitor
+
+on:
+  schedule:
+    - cron: '2-59/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      send_test:
+        description: 'Send a test iPhone notification'
+        type: boolean
+        default: false
+      check_only:
+        description: 'Read the live catalog without sending notifications or saving state'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: t8ke-bottle-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Run automated tests
+        run: python3 -m unittest -q
+      - name: Check T8KE catalog
+        env:
+          CHECK_ONLY: ${{ inputs.check_only }}
+          SEND_TEST: ${{ inputs.send_test }}
+        run: |
+          args=()
+          if [[ "$CHECK_ONLY" = "true" ]]; then args+=(--check-only); fi
+          if [[ "$SEND_TEST" = "true" ]]; then args+=(--send-test); fi
+          python3 monitor.py "${args[@]}"
+      - name: Persist availability state
+        if: success()
+        run: |
+          if git diff --quiet -- state.json; then
+            echo "No state changes."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add state.json
+          git commit -m "Update T8KE availability state"
+          git push
