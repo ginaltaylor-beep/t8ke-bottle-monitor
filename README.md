@@ -14,15 +14,17 @@ The ntfy.sh free public service uses a bearer-like random topic: someone who lea
 
 ## Operation
 
-- The workflow requests a check every five minutes, offset from the top of the hour. GitHub may delay or drop scheduled jobs; check Actions for the actual run history. This schedule uses a standard GitHub-hosted runner in a public repository.
+- Home Assistant requests a check every five minutes; the native GitHub schedule remains enabled as a backup. Both use the same serialized workflow. GitHub may delay or drop scheduled jobs; check Actions for the actual run history. This schedule uses a standard GitHub-hosted runner in a public repository.
 - No alerts for bottles already available at first setup or for price-only changes.
 - One consolidated push for new additions that are available or products that return to stock. Each alert includes names, current advertised prices and a tap-through to the T8KE shop.
 - A new listing that is initially unavailable is announced when it first becomes available.
-- A missing, empty, malformed or incomplete catalog fails safely without modifying the last known state.
+- A missing, empty, malformed or incomplete catalog fails safely without modifying the last known inventory state. The first failure in an incident sends an urgent ntfy push; a successful recovery sends a recovery notification. The workflow also attempts an alert for failures outside the monitor, including failing tests and a failed state commit. If ntfy or GitHub itself is unavailable, these alerts may not reach the phone; use an independent watchdog for missing runs.
+- Access rejections (HTTP 401/403/430) pause site requests for at least one hour; HTTP 429 or Storefront throttling pauses for at least 30 minutes. HTTP 503 with Retry-After pauses for at least five minutes. Longer advertised Retry-After delays are respected, including HTTP dates. Cooldowns and incident notification status persist in health.json; skipped checks during cooldown are marked failed, not falsely successful. If rejection persists, review the site’s access rules; do not bypass restrictions.
+- To test failure notifications without contacting the store, manually run the workflow with “Send an urgent TEST failure alert; do not access the store” selected. The test is clearly labeled and does not change inventory or cooldown state.
 - State is tracked by hashed public product IDs; no personal information is stored. A weekly heartbeat update maintains state activity. Inactive public repositories can have scheduled workflows disabled by GitHub; review the Actions tab periodically.
 - If a notification is accepted but the subsequent state commit fails, the next successful run may repeat that alert.
 - To pause, open Actions, select the workflow, open its menu and choose Disable workflow.
-- To check connectivity without alerts or state changes, use the manual workflow with “Read the live catalog without sending notifications or saving state” selected.
+- To check connectivity without alerts or inventory changes, use the manual workflow with “Read-only catalog check; safety cooldown still applies” selected. A rate-limit response can still record a protective cooldown.
 - Run tests locally with `python3 -m unittest -v`; the script uses only Python's standard library.
 
 The monitor retrieves the currently published public Shopify configuration from the T8KE shop at run time. It does not store the email tracking link, storefront access token, phone number, personal account or notification topic in source control. If the site's integration changes, the workflow will fail rather than guess.
