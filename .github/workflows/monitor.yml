@@ -18,7 +18,11 @@ on:
         type: boolean
         default: false
       check_only:
-        description: 'Read the live catalog without sending notifications or saving state'
+        description: 'Read-only catalog check; safety cooldown still applies'
+        type: boolean
+        default: false
+      test_failure_alert:
+        description: 'Send an urgent TEST failure alert; do not access the store'
         type: boolean
         default: false
 
@@ -37,27 +41,59 @@ jobs:
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@v4
+        with:
+          # Read the latest branch state, including cooldown set by a previous queued run.
+          ref: ${{ github.ref }}
       - name: Run automated tests
         run: python3 -m unittest -q
       - name: Check T8KE catalog
+        id: catalog
         env:
           CHECK_ONLY: ${{ inputs.check_only }}
           SEND_TEST: ${{ inputs.send_test }}
+          TEST_FAILURE_ALERT: ${{ inputs.test_failure_alert }}
         run: |
+          if [[ "$TEST_FAILURE_ALERT" = "true" ]]; then
+            python3 monitor.py --test-failure-alert
+            exit $?
+          fi
           args=()
           if [[ "$CHECK_ONLY" = "true" ]]; then args+=(--check-only); fi
           if [[ "$SEND_TEST" = "true" ]]; then args+=(--send-test); fi
           python3 monitor.py "${args[@]}"
-      - name: Persist availability state
-        if: success()
+      - name: Persist availability and health state
+        id: persist
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: |
-          if git diff --quiet -- state.json; then
+          if git diff --quiet -- state.json health.json; then
             echo "No state changes."
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add state.json
-          git commit -m "Update T8KE availability state"
+          git add state.json health.json
+          git commit -m "Update T8KE availability and health state"
           git push
+      - name: Alert if workflow failed outside monitor
+        if: ${{ failure() && (steps.catalog.outputs.handled != 'true' || steps.persist.outcome == 'failure') }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, re, sys
+          from urllib.request import Request, urlopen
+          topic = os.environ.get("NTFY_TOPIC", "")
+          if not re.fullmatch(r"[A-Za-z0-9_-]{24,64}", topic):
+              sys.exit("Failure alert unavailable: notification topic is missing or invalid.")
+          url = os.environ["GITHUB_SERVER_URL"] + "/" + os.environ["GITHUB_REPOSITORY"] + "/actions/runs/" + os.environ["GITHUB_RUN_ID"]
+          body = json.dumps({"topic": topic, "title": "T8KE Monitor: WORKFLOW FAILED",
+                             "message": "The monitoring workflow failed before it could finish or persist state. Tap to inspect the run.",
+                             "priority": 5, "click": url}).encode()
+          try:
+              with urlopen(Request("https://ntfy.sh/", data=body, headers={"Content-Type": "application/json"}), timeout=15) as response:
+                  if json.load(response).get("event") != "message":
+                      sys.exit("Failure alert was not confirmed.")
+          except Exception:
+              sys.exit("Failure alert was not confirmed.")
+          print("Workflow failure push accepted.")
+          PYTHON
