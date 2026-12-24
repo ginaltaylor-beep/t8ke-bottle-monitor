@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
 from hashlib import sha256
 from html.parser import HTMLParser
 import json
@@ -19,6 +20,8 @@ SHOP_DOMAIN = "shared-pour.myshopify.com"
 API_VERSION = "2026-10"
 NTFY_URL = "https://ntfy.sh/"
 STATE_PATH = Path(__file__).with_name("state.json")
+HEALTH_PATH = Path(__file__).with_name("health.json")
+ACTIONS_URL = "https://github.com/ginaltaylor-beep/t8ke-bottle-monitor/actions"
 MAX_PAGES = 50
 QUERY = """
 query T8keCollection($id: ID!, $after: String) {
@@ -43,6 +46,27 @@ query T8keCollection($id: ID!, $after: String) {
 
 class MonitorError(Exception):
     pass
+
+
+class SiteBackoff(MonitorError):
+    """The site requested a pause or rejected automated access."""
+    def __init__(self, status, retry_after=None, now=None):
+        now = time.time() if now is None else now
+        minimum = 1800 if status == 429 else 3600 if status in {401, 403, 430} else 300
+        delay = minimum
+        if retry_after:
+            try:
+                delay = max(delay, int(retry_after))
+            except (ValueError, TypeError):
+                try:
+                    deadline = parsedate_to_datetime(retry_after)
+                    if deadline.tzinfo is None:
+                        deadline = deadline.replace(tzinfo=timezone.utc)
+                    delay = max(delay, deadline.timestamp() - now)
+                except (ValueError, TypeError, OverflowError):
+                    pass
+        self.resume_at = int(now + delay + 1)
+        super().__init__(f"Site rejected or throttled access (HTTP {status}).")
 
 
 class ScriptReader(HTMLParser):
@@ -109,9 +133,15 @@ def request_bytes(url, *, body=None, headers=None, retries=1):
                 raise MonitorError("Unexpectedly large response.")
             return data
         except HTTPError as exc:
+            is_catalog = url == PAGE_URL or url.startswith(f"https://{SHOP_DOMAIN}/")
+            retry_after = (exc.headers or {}).get("Retry-After")
+            if is_catalog and (exc.code in {401, 403, 429, 430}
+                               or (exc.code == 503 and retry_after)):
+                # Do not retry a rejection in this run. Preserve the cooldown across runs.
+                raise SiteBackoff(exc.code, retry_after) from None
             if attempt < retries and exc.code in {429, 500, 502, 503, 504}:
                 try:
-                    delay = float(exc.headers.get("Retry-After", "3"))
+                    delay = float(retry_after or "3")
                 except (TypeError, ValueError):
                     delay = 3
                 if delay > 30:
@@ -143,6 +173,11 @@ def get_catalog(request=request_bytes):
         try:
             result = json.loads(raw)
             if result.get("errors"):
+                if any(isinstance(err, dict) and
+                       str((err.get("extensions") or {}).get("code", "")).upper()
+                       in {"THROTTLED", "RATE_LIMITED"}
+                       for err in result["errors"]):
+                    raise SiteBackoff(429)
                 raise MonitorError("Storefront API reported an error; retaining prior state.")
             collection = result["data"]["collection"]
             if not collection or collection["id"] != collection_id:
@@ -261,7 +296,7 @@ def event_message(events):
     return title, "\n\n".join(result)
 
 
-def send_push(topic, title, message, request=request_bytes):
+def send_push(topic, title, message, request=request_bytes, *, priority=4, click=PAGE_URL):
     if not re.fullmatch(r"[A-Za-z0-9_-]{24,64}", topic):
         raise MonitorError("NTFY_TOPIC must be an unguessable topic of 24–64 valid characters.")
     # POST JSON to the server root so the secret topic is never part of the URL.
@@ -269,7 +304,7 @@ def send_push(topic, title, message, request=request_bytes):
     raw = request(
         NTFY_URL,
         body={"topic": topic, "title": title, "message": message,
-              "click": PAGE_URL, "priority": 4},
+              "click": click, "priority": priority},
         retries=0,
     )
     try:
@@ -291,8 +326,7 @@ def write_state(state, path=STATE_PATH):
 def run(check_only=False, send_test=False):
     topic = os.environ.get("NTFY_TOPIC", "")
     if not check_only and not topic:
-        print("Monitor is not activated. Set NTFY_TOPIC in GitHub Actions secrets.")
-        return
+        raise MonitorError("Monitor is not activated. Set NTFY_TOPIC in GitHub Actions secrets.")
     state = read_state()
     catalog = get_catalog()
     new_state, events = compare(state, catalog)
@@ -318,19 +352,125 @@ def run(check_only=False, send_test=False):
     write_state(new_state)
 
 
+def read_health(path=HEALTH_PATH):
+    try:
+        health = json.loads(path.read_text(encoding="utf-8"))
+        if (not isinstance(health, dict)
+                or type(health.get("failed", False)) is not bool
+                or type(health.get("alert_sent", False)) is not bool
+                or type(health.get("resume_at", 0)) is not int
+                or health.get("resume_at", 0) < 0
+                or not isinstance(health.get("reason", ""), str)):
+            raise ValueError("invalid health state")
+        return health
+    except (OSError, ValueError):
+        raise MonitorError("Health state could not be read; catalog checks paused for safety.") from None
+
+
+def write_health(health, path=HEALTH_PATH):
+    data = json.dumps(health, sort_keys=True, indent=2) + "\n"
+    if path.read_text(encoding="utf-8") != data:
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(data, encoding="utf-8")
+        tmp.replace(path)
+
+
+def pause_text(resume_at):
+    try:
+        return datetime.fromtimestamp(resume_at, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    except (ValueError, OverflowError, OSError):
+        return "the remote service’s requested deadline (manual review needed)"
+
+
+def push_failure(topic, health, path):
+    if health.get("alert_sent"):
+        return
+    message = health["reason"] + " The last known bottle state is preserved."
+    if health.get("resume_at", 0) > time.time():
+        message += f" Website requests paused until at least {pause_text(health['resume_at'])}."
+    message += " Tap to review Actions; check the site manually if needed."
+    try:
+        send_push(topic, "T8KE Monitor: CHECK FAILED", message,
+                  priority=5, click=ACTIONS_URL)
+    except Exception:
+        # The independent watchdog can still detect a failed workflow if ntfy is unavailable.
+        print("Failure push could not be confirmed.", file=sys.stderr)
+    else:
+        health["alert_sent"] = True
+        write_health(health, path)
+        print("Failure push accepted.")
+
+
+def mark_handled():
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            out.write("handled=true\n")
+
+
+def monitored_run(check_only=False, send_test=False, path=HEALTH_PATH):
+    topic = os.environ.get("NTFY_TOPIC", "")
+    health = read_health(path)
+    now = int(time.time())
+    if health.get("resume_at", 0) > now:
+        print(f"Catalog check skipped: site cooldown until {pause_text(health['resume_at'])}.",
+              file=sys.stderr)
+        if not check_only:
+            push_failure(topic, health, path)
+        mark_handled()
+        return 1
+    try:
+        run(check_only, send_test)
+    except Exception as exc:
+        # Only known safe messages or exception class names are logged/sent.
+        reason = str(exc) if isinstance(exc, MonitorError) else f"Unexpected monitor failure ({type(exc).__name__})."
+        print(f"Monitor error: {reason}", file=sys.stderr)
+        if not check_only or isinstance(exc, SiteBackoff):
+            # Keep the last good inventory state. A dry run can still leave a protective cooldown.
+            if not health.get("failed") or isinstance(exc, SiteBackoff):
+                health["alert_sent"] = False
+            health.update(failed=True, reason=reason)
+            if isinstance(exc, SiteBackoff):
+                health["resume_at"] = max(health.get("resume_at", 0), exc.resume_at)
+            write_health(health, path)
+            if not check_only:
+                push_failure(topic, health, path)
+        mark_handled()
+        return 1
+    if not check_only and health.get("failed"):
+        if health.get("alert_sent"):
+            try:
+                send_push(topic, "T8KE Monitor: recovered",
+                          "A live catalog check completed successfully. Normal five-minute monitoring has resumed.",
+                          priority=3, click=ACTIONS_URL)
+            except Exception:
+                print("Recovery push could not be confirmed.", file=sys.stderr)
+                mark_handled()
+                return 1
+        write_health({}, path)
+        print("Health state reset after successful catalog check.")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check-only", action="store_true",
-                        help="Fetch and compare, but do not publish or save state.")
+                        help="Fetch and compare without alerts or inventory changes; safety cooldown still applies.")
     parser.add_argument("--send-test", action="store_true",
                         help="Send a setup-test push in addition to normal monitoring.")
+    parser.add_argument("--test-failure-alert", action="store_true",
+                        help="Send a clearly labeled failure-alert test without accessing the store.")
     args = parser.parse_args()
     try:
-        run(args.check_only, args.send_test)
+        if args.test_failure_alert:
+            send_push(os.environ.get("NTFY_TOPIC", ""), "T8KE Monitor: TEST failure alert",
+                      "This is only a test of the urgent monitor-failure notification. No site request was made.",
+                      priority=5, click=ACTIONS_URL)
+            print("Failure-alert test push accepted.")
+            return 0
+        return monitored_run(args.check_only, args.send_test)
     except MonitorError as exc:
         print(f"Monitor error: {exc}", file=sys.stderr)
         return 1
-    return 0
 
 
 if __name__ == "__main__":
